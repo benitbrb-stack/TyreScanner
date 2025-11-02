@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coupon Scanner</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  body {
+    background-color: #000;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    margin: 0;
+    padding: 20px;
+  }
+  h1 {
+    color: #ffa500;
+    margin-bottom: 30px;
+    font-size: 24px;
+  }
+  .barcode-icon {
+    font-size: 32px;
+    margin-right: 10px;
+  }
+  .row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 15px 0;
+    gap: 10px;
+  }
+  input[type="text"] {
+    background-color: #333;
+    color: #fff;
+    border: 1px solid #ffa500;
+    border-radius: 8px;
+    padding: 12px;
+    width: 60%;
+    font-size: 16px;
+  }
+  #searchBtn {
+    background-color: #666;
+    color: #fff;
+    border: 1px solid #ffa500;
+    border-radius: 8px;
+    padding: 12px 20px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #scanBtn {
+    background-color: #ff8800;
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    padding: 15px 30px;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+    width: 80%;
+    box-shadow: 0 4px 8px rgba(255, 165, 0, 0.3);
+  }
+  #clearBtn {
+    background-color: #cc0000;
+    color: #fff;
+    border: none;
+    border-radius: 50%; /* Rotondo! */
+    width: 50px;
+    height: 50px;
+    font-size: 20px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 4px rgba(204, 0, 0, 0.3);
+  }
+  #clearBtn:hover {
+    background-color: #ff4444;
+  }
+  #reader {
+    width: 300px;
+    margin: 20px auto;
+    display: none;
+    border: 1px solid #ffa500;
+    border-radius: 10px;
+  }
+  #result {
+    display: none;
+    margin: 20px auto;
+    padding: 15px;
+    background-color: #111;
+    border-radius: 12px;
+    border: 2px solid #ffa500;
+    max-width: 90%;
+    text-align: left;
+    color: #fff;
+    font-size: 16px;
+    line-height: 1.4;
+    white-space: pre-wrap; /* Preserva | e newline dal CSV */
+  }
+  #result strong {
+    color: #ffa500;
+  }
+  #whatsappBtn {
+    display: none;
+    background-color: #25D366;
+    color: #fff;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 20px;
+    margin-top: 15px;
+    cursor: pointer;
+    width: 80%;
+    box-shadow: 0 4px 8px rgba(37, 211, 102, 0.3);
+  }
+  #whatsappBtn img {
+    width: 20px;
+    height: 20px;
+    margin-right: 8px;
+  }
+  #csvSection {
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 1px solid #ffa500;
+  }
+  input[type="file"] {
+    background-color: #333;
+    color: #fff;
+    border: 1px solid #ffa500;
+    border-radius: 8px;
+    padding: 8px;
+    width: 60%;
+  }
+  #removeCsvBtn {
+    background-color: #666;
+    color: #fff;
+    border: 1px solid #ffa500;
+    border-radius: 8px;
+    padding: 8px 15px;
+    cursor: pointer;
+  }
+  #csvStatus {
+    font-size: 14px;
+    color: #ccc;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+  <h1><span class="barcode-icon">📱</span>Coupon Scanner</h1> <!-- Icona barcode stilizzata come foto 1 -->
+
+  <!-- Input manuale -->
+  <div class="row">
+    <input type="text" id="searchInput" placeholder="Inserisci numero coupon...">
+    <button id="searchBtn">Cerca</button>
+  </div>
+
+  <!-- Scan e Pulisci -->
+  <div class="row">
+    <button id="scanBtn">📱 Scansiona QR</button>
+    <button id="clearBtn">🗑️</button> <!-- Solo icona, rotondo! -->
+  </div>
+
+  <!-- Lettore QR -->
+  <div id="reader"></div>
+
+  <!-- Risultati (come foto 2: testo raw con | ) -->
+  <div id="result"></div>
+
+  <!-- WhatsApp -->
+  <button id="whatsappBtn">
+    <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp">
+    Condividi su WhatsApp
+  </button>
+
+  <!-- CSV -->
+  <div id="csvSection">
+    <p><b>Inventario CSV</b></p>
+    <div class="row">
+      <input type="file" id="csvFile" accept=".csv">
+      <button id="removeCsvBtn">Rimuovi CSV</button>
+    </div>
+    <p id="csvStatus">Nessun file caricato.</p>
+  </div>
+
+<script>
+let coupons = [];
+const fileInput = document.getElementById('csvFile');
+const csvStatus = document.getElementById('csvStatus');
+const removeCsvBtn = document.getElementById('removeCsvBtn');
+const searchInput = document.getElementById('searchInput');
+const resultDiv = document.getElementById('result');
+const whatsappBtn = document.getElementById('whatsappBtn');
+const readerDiv = document.getElementById('reader');
+let html5QrCode;
+
+// --- Ricarica CSV salvato ---
+if (localStorage.getItem('csvData')) {
+  coupons = JSON.parse(localStorage.getItem('csvData'));
+  csvStatus.textContent = `File CSV caricato da memoria (${coupons.length} righe).`;
+}
+
+// --- Estrai codice dal QR/testo (prende prima parte prima di | o /) ---
+function extractCode(text) {
+  if (!text) return '';
+  text = text.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  if (text.includes('|')) {
+    text = text.split('|')[0].trim();
+  }
+  return text.trim().toUpperCase();
+}
+
+// --- Mostra/nascondi risultati ---
+function showResult(show = true, content = '') {
+  resultDiv.style.display = show ? 'block' : 'none';
+  if (show) resultDiv.textContent = content;
+}
+
+// --- Legge CSV (preserva | e testo raw) ---
+fileInput.addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(event) {
+    try {
+      const lines = event.target.result.split('\n').map(l => l.trim()).filter(l => l);
+      if (lines.length < 2) throw new Error("CSV vuoto.");
+      lines.shift(); // Salta header
+      coupons = lines.map(line => line); // Tieni riga raw per preservare |
+      localStorage.setItem('csvData', JSON.stringify(coupons));
+      csvStatus.textContent = `File CSV caricato! (${coupons.length} coupon).`;
+    } catch (err) {
+      alert("Errore CSV: " + err.message);
+      csvStatus.textContent = "Errore caricamento.";
+    }
+  };
+  reader.readAsText(file, 'UTF-8');
+});
+
+// --- Rimuovi CSV ---
+removeCsvBtn.addEventListener('click', () => {
+  localStorage.removeItem('csvData');
+  coupons = [];
+  csvStatus.textContent = "Nessun file caricato.";
+  showResult(false);
+  whatsappBtn.style.display = "none";
+});
+
+// --- Cerca manuale ---
+document.getElementById('searchBtn').addEventListener('click', function() {
+  const query = searchInput.value.trim();
+  cercaCoupon(query);
+});
+
+// --- Scansione QR ---
+document.getElementById('scanBtn').addEventListener('click', function() {
+  if (coupons.length === 0) {
+    alert("Carica il CSV prima!");
+    return;
+  }
+  if (readerDiv.style.display === "none") {
+    readerDiv.style.display = "block";
+    document.getElementById('scanBtn').textContent = "Scansionando...";
+    html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: 250 },
+      qrCodeMessage => {
+        html5QrCode.stop();
+        readerDiv.style.display = "none";
+        document.getElementById('scanBtn').innerHTML = "📱 Scansiona QR";
+        const code = extractCode(qrCodeMessage);
+        searchInput.value = code;
+        cercaCoupon(code);
+      },
+      err => console.error(err)
+    ).catch(err => {
+      alert("Errore fotocamera: " + err);
+      readerDiv.style.display = "none";
+      document.getElementById('scanBtn').innerHTML = "📱 Scansiona QR";
+    });
+  } else {
+    readerDiv.style.display = "none";
+    if (html5QrCode) html5QrCode.stop();
+    document.getElementById('scanBtn').innerHTML = "📱 Scansiona QR";
+  }
+});
+
+// --- Ricerca (mostra riga raw come foto 2) ---
+function cercaCoupon(input) {
+  if (!input || coupons.length === 0) {
+    alert("Inserisci codice e carica CSV!");
+    return;
+  }
+  const code = extractCode(input);
+  const foundRow = coupons.find(row => {
+    const rowCode = extractCode(row.split(',')[0]);
+    return rowCode === code || rowCode.includes(code);
+  });
+  if (foundRow) {
+    showResult(true, `Coupon trovato: ${foundRow}`);
+    whatsappBtn.style.display = "block";
+    whatsappBtn.onclick = () => {
+      const url = `https://wa.me/?text=${encodeURIComponent(foundRow)}`;
+      window.open(url, '_blank');
+    };
+  } else {
+    showResult(true, `Coupon non trovato: ${code}`);
+    whatsappBtn.style.display = "block";
+    whatsappBtn.onclick = () => {
+      const url = `https://wa.me/?text=Coupon: ${code} (non trovato)`;
+      window.open(url, '_blank');
+    };
+  }
+}
+
+// --- Pulisci ---
+document.getElementById('clearBtn').addEventListener('click', function() {
+  searchInput.value = "";
+  showResult(false);
+  whatsappBtn.style.display = "none";
+  if (readerDiv.style.display !== "none") {
+    readerDiv.style.display = "none";
+    if (html5QrCode) html5QrCode.stop();
+    document.getElementById('scanBtn').innerHTML = "📱 Scansiona QR";
+  }
+});
+
+// --- Enter per cerca ---
+searchInput.addEventListener('keypress', function(e) {
+  if (e.key === 'Enter') document.getElementById('searchBtn').click();
+});
+</script>
+</body>
+</html>
